@@ -1,0 +1,22 @@
+% !TeX program = xelatex
+% !TeX root = paper.tex
+
+\documentclass[12pt, UTF8, a4paper, fontset=fandol]{ctexart}
+\usepackage[]{src/F-Define}
+
+% 空模板中的不可见占位，使连续标题之间允许正常分页；填写正文后可保留。
+\newcommand{\templateblank}{\par\noindent\mbox{}\par}
+
+% ==================== 摘要页填写区 ====================
+\newcommand{\PaperTitle}{标题}
+\newcommand{\PaperAbstract}{在此填写摘要正文。}
+\newcommand{\PaperKeywords}{关键词1\quad 关键词2\quad 关键词3\quad 关键词4\quad 关键词5}
+
+\begin{document}
+
+\input{src/A-Cover.tex}
+\input{src/B-Analysis.tex}
+\input{src/C-Solution.tex}
+\input{src/D-Material.tex}
+
+\end{document}

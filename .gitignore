@@ -1,0 +1,18 @@
+# Reference papers that must not be published
+/2025-01-国一.pdf
+/2025-C-01 (1).pdf
+/CCM2602993.pdf
+
+# LaTeX build artifacts
+*.aux
+*.bbl
+*.blg
+*.fdb_latexmk
+*.fls
+*.log
+*.out
+*.synctex.gz
+*.toc
+
+# Local visual-QA files
+/tmp/

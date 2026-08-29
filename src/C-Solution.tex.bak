@@ -1,0 +1,621 @@
+\section{模型的建立与求解}
+
+% ================================================================
+%  问题一
+% ================================================================
+\subsection{问题一：历史表现统计分析}
+
+\subsubsection{模型建立}
+
+对于每只资产，基于日收盘价序列$\{P_t\}$计算日对数收益率：
+\begin{equation}
+    r_t = \ln\frac{P_t}{P_{t-1}}
+\end{equation}
+
+相比简单收益率$R_t=(P_t-P_{t-1})/P_{t-1}$，对数收益率具有时间可加性，即$T$日累计收益率等于各日对数收益率之和$\sum_{t=1}^{T}r_t$，便于多期分析。进而将日频统计量年化：
+\begin{equation}
+    \bar{r}_{ann} = \bar{r} \times 252, \quad \sigma_{ann} = \sigma_{daily} \times \sqrt{252}
+\end{equation}
+
+其中252为美股年均交易日数。波动率的年化系数为$\sqrt{252}$而非252，源于收益率独立假设下方差的线性可加性。
+
+夏普比率\cite{sharpe1966}衡量每承受一单位总风险所获得的超额收益，是投资绩效评价中最常用的风险调整指标：
+\begin{equation}
+    SR = \frac{\bar{r}_{ann} - r_f}{\sigma_{ann}}
+\end{equation}
+
+$SR>1$通常被视为优秀的风险补偿水平，$SR<0$则意味着资产收益率低于无风险利率。
+
+偏度和峰度分别刻画收益率分布的不对称性和尾部厚度：
+\begin{equation}
+    S = \frac{1}{n}\sum_{t=1}^{n}\left(\frac{r_t-\bar{r}}{\sigma}\right)^3, \quad K = \frac{1}{n}\sum_{t=1}^{n}\left(\frac{r_t-\bar{r}}{\sigma}\right)^4
+\end{equation}
+
+标准正态分布的偏度为0、峰度为3。金融资产收益率通常呈现正偏$S>0$和尖峰厚尾$K>3$特征，这意味着极端收益出现的概率高于正态假设，传统均值-方差框架可能低估尾部风险。
+
+Pearson相关系数衡量两只资产收益率之间的线性共变程度：
+\begin{equation}
+    \rho_{ij} = \frac{\text{Cov}(r_i, r_j)}{\sigma_i \sigma_j}
+\end{equation}
+
+$\rho_{ij}$取值范围为$[-1,1]$，$\rho_{ij}$越接近1说明两资产同涨同跌的倾向越强，越接近$-1$则走势相反。在投资组合构建中，低相关资产的组合能够有效降低整体波动率，这是Markowitz分散化理论的核心依据。
+
+在CAPM框架下，Beta系数通过最小二乘回归估计资产收益率对市场收益率的敏感度：
+\begin{equation}
+    \beta_i = \frac{\text{Cov}(r_i, r_m)}{\text{Var}(r_m)}
+\end{equation}
+
+$\beta>1$表示资产波动幅度大于市场，属于进攻型标的，在牛市中放大收益、在熊市中放大亏损；$\beta<1$则为防御型标的，走势相对平稳。Beta系数是衡量系统性风险敞口的核心指标，也是后续组合优化中风险预算的重要参考。
+
+金融时间序列往往存在波动聚集、厚尾分布、非线性依赖等偏离经典正态独立假设的特征。为了在问题二中选择合适的建模策略，本文对各资产收益率序列实施了五项统计检验，系统诊断序列的线性与非线性结构。
+
+Ljung-Box检验对收益率原序列的自相关性进行检测，原假设为序列不存在显著自相关。若检验显著，则说明过去的收益率对未来有线性预测能力，适合使用ARIMA类模型。Ljung-Box-Squared检验则对收益率的平方序列进行相同检验，其显著性意味着波动率本身具有时间依赖性，即波动聚集效应，这是GARCH建模的重要前提。
+
+ARCH-LM检验\cite{engle1982}通过对残差平方序列的辅助回归直接检验条件异方差效应，原假设为不存在ARCH效应。相比Ljung-Box-Squared检验，ARCH-LM检验的检验功效更高，是判断是否需要引入GARCH模型的关键依据。
+
+BDS检验是一种非参数检验方法，通过计算嵌入维度下的相关积分来检测序列中的非线性依赖结构，原假设为数据来自独立同分布过程。该检验不预设具体的非线性形式，能够捕捉ARCH效应之外的更一般的非线性特征。
+
+Jarque-Bera检验基于偏度和峰度联合检验收益率分布是否服从正态分布。若检验显著拒绝正态假设，则表明收益率的尾部行为偏离高斯分布，在风险度量和置信区间构建中需要考虑厚尾效应。
+
+\subsubsection{模型求解}
+
+将上述模型应用于六只科技股及S\&P500指数过去250个交易日的历史数据，各资产的核心统计指标如表\ref{tab:stats}所示。
+
+\begin{table}[ht]
+    \centering
+    \caption{各资产核心统计指标}
+    \label{tab:stats}
+    \begin{tabular}{ccccccc}
+    \hline
+    资产 & 年化收益率 & 年化波动率 & 夏普比率 & 最大日涨幅 & 偏度 & 峰度 \\ \hline
+    AAPL & 16.19\% & 32.51\% & 0.3749 & 15.33\% & 1.13 & 14.24 \\
+    AMZN &  8.55\% & 35.14\% & 0.1293 & 11.98\% & 0.49 &  5.96 \\
+    META &  7.01\% & 39.71\% & 0.0757 & 14.76\% & 0.94 &  8.77 \\
+    MSFT &  5.41\% & 26.67\% & 0.0529 & 10.13\% & 0.23 & 10.97 \\
+    NVDA & 53.62\% & 42.82\% & 1.1588 & 18.73\% & 1.03 &  8.76 \\
+    TSLA & 53.34\% & 60.76\% & 0.8121 & 22.69\% & 0.41 &  5.82 \\
+    S\&P500 & 18.10\% & 18.53\% & 0.7612 & 9.52\% & 1.12 & 20.59 \\ \hline
+    \end{tabular}
+\end{table}
+
+从表中可以提取若干关键发现。NVDA和TSLA是典型的高收益高波动标的，年化收益率均超过53\%，但波动率也分别达到42.82\%和60.76\%，NVDA凭借更低的波动率获得了1.16的夏普比率，是所有资产中风险调整收益最优的。MSFT波动率最低为26.67\%，但收益率仅5.41\%，夏普比率0.05接近零，说明其超额收益几乎无法补偿承担的风险。AAPL和S\&P500的夏普比率分别为0.37和0.76，处于中等水平。所有资产的偏度均为正值，说明收益率分布右偏，出现极端正收益的概率高于极端负收益；峰度均远超正态分布的基准值3，S\&P500的峰度甚至高达20.59，表明市场指数受极端事件影响更为显著。这些厚尾特征为后续引入GARCH模型提供了统计基础。
+
+图\ref{fig:normalized_price}展示了各资产以首日为基期归一化至100的价格走势，图\ref{fig:risk_return}为风险-收益散点图。从价格走势可以看出，NVDA和TSLA在观测期内涨幅远超其他资产，但路径波动也最为剧烈；MSFT和AMZN走势相对平缓，收益增长有限。风险-收益散点图直观呈现了各资产在均值-方差空间中的位置，NVDA位于有效前沿附近，而AMZN和META则处于低收益高波动的不利区域。
+
+\begin{figure}[H]
+    \centering
+    \begin{minipage}[t]{0.55\textwidth}
+        \centering
+        \includegraphics[width=\textwidth]{res/fig01_price.png}
+        \caption{各资产归一化价格走势}
+        \label{fig:normalized_price}
+    \end{minipage}\hfill
+    \begin{minipage}[t]{0.40\textwidth}
+        \centering
+        \includegraphics[width=\textwidth]{res/fig03_riskret.png}
+        \caption{风险-收益散点图}
+        \label{fig:risk_return}
+    \end{minipage}
+\end{figure}
+
+相关系数矩阵如图\ref{fig:corr}所示。六只科技股两两相关系数在0.40--0.63之间，呈中度正相关。其中NVDA与TSLA的相关系数最低约为0.40，这意味着两者虽然都是高波动资产，但价格驱动因素存在差异，将二者纳入同一组合能够获得较好的分散化效果。AAPL与MSFT的相关系数达到0.63，属于六只股票中最高的一对，在组合中同时重仓两者的分散化收益有限。整体来看，虽然这六只股票同属科技行业，但中度相关的水平仍然为组合优化留下了一定的风险分散空间。
+
+Beta系数如图\ref{fig:beta}所示。TSLA的$\beta=2.28$在所有标的中最高，意味着市场每波动1\%，TSLA平均波动2.28\%，属于高度进攻型资产。NVDA的$\beta=1.77$紧随其后，同样具有显著的市场放大效应。MSFT的$\beta=0.92$是唯一低于1的标的，属于防御型资产，在市场下行时能够提供相对缓冲。AAPL、AMZN和META的$\beta$值在1.34--1.48之间，属于温和进攻型。
+
+\begin{figure}[H]
+    \centering
+    \begin{minipage}[b]{0.48\textwidth}
+        \centering
+        \includegraphics[width=\textwidth]{res/fig02_corr.png}
+        \caption{Pearson相关系数热力图}
+        \label{fig:corr}
+    \end{minipage}\hfill
+    \begin{minipage}[b]{0.48\textwidth}
+        \centering
+        \vspace{0.5cm}
+        \includegraphics[width=\textwidth]{res/fig04_beta.png}
+        \caption{各股票Beta系数}
+        \label{fig:beta}
+    \end{minipage}
+\end{figure}
+
+
+非线性检验结果如图\ref{fig:nonlinear}所示。从$p$值热力图中可以读出以下结论：AAPL和AMZN的ARCH-LM检验$p$值低于0.05，表明这两只股票的收益率残差中存在显著的条件异方差效应，波动率呈现明显的时变特征，非常适合使用GARCH模型进行建模。其余资产的ARCH-LM检验$p$值虽未达到显著水平，但其Ljung-Box-Squared检验在部分滞后阶数上仍然显著，提示波动聚集现象可能以更弱的形式存在。BDS检验对所有资产均高度显著，$p$值接近零，证实收益率序列中存在超越线性依赖的非线性结构。Jarque-Bera检验对所有资产同样高度显著，$p<0.001$，进一步证实了收益率分布的厚尾特征，表明正态分布假设在这些资产上不成立。综合五项检验结果，引入GARCH模型捕捉条件异方差是合理且必要的。
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[scale=0.32]{res/fig05_nonlinear.png}
+    \caption{非线性检验$p$值热力图}
+    \label{fig:nonlinear}
+\end{figure}
+
+% ================================================================
+%  问题二
+% ================================================================
+\subsection{问题二：时间序列预测}
+
+\subsubsection{模型建立}
+
+时间序列预测的第一步是建立均值方程。ARIMA模型\cite{box2015}是处理平稳时间序列的经典工具，其核心思想是将当前观测值表示为过去观测值和过去预测误差的线性组合。模型的一般形式为：
+\begin{equation}
+    \phi(B)(1-B)^d r_t = \theta(B)\varepsilon_t
+\end{equation}
+
+其中$B$为滞后算子，$\phi(B)=1-\phi_1 B-\cdots-\phi_p B^p$为自回归多项式，$\theta(B)=1+\theta_1 B+\cdots+\theta_q B^q$为移动平均多项式，$d$为差分阶数。展开后等价于：
+\begin{equation}
+    r_t = c + \sum_{i=1}^{p} \phi_i r_{t-i} + \varepsilon_t + \sum_{j=1}^{q} \theta_j \varepsilon_{t-j}
+    \label{eq:arima}
+\end{equation}
+
+自回归项$\phi_i r_{t-i}$捕捉收益率的线性记忆效应，移动平均项$\theta_j \varepsilon_{t-j}$则捕捉前期预测误差对当前值的影响，$\varepsilon_t$为白噪声残差。
+
+由于日收益率序列经过对数差分后通常近似平稳，因此取差分阶数$d=0$。模型阶数的选择采用Box-Jenkins方法论中的信息准则法，对$p \in [0,3], q \in [0,3]$共16种组合进行网格搜索，以AIC\cite{akaike1974}最小为准则选取最优阶数。AIC在拟合优度与模型复杂度之间取得平衡，能够有效避免过拟合。
+
+金融市场中可能存在周频交易模式，例如"周一效应"或"周五效应"。为检验这种周期性是否存在，本文进一步尝试SARIMA模型，在ARIMA基础上引入季节性差分和季节性自回归/移动平均项：
+\begin{equation}
+    \Phi(B^s)\phi(B)(1-B)^d(1-B^s)^D r_t = \Theta(B^s)\theta(B)\varepsilon_t
+\end{equation}
+
+其中$s=5$为交易日周期，$\Phi(B^s)$和$\Theta(B^s)$分别为季节性自回归和移动平均多项式，$D$为季节性差分阶数。对每只资产分别建立SARIMA模型，并与对应的ARIMA模型进行AIC对比。
+
+实证结果表明，对所有7只资产，SARIMA模型的AIC相比ARIMA均无显著改善，且滞后5阶的ACF均不显著，$p$值均大于0.05。这说明日收益率序列不存在显著的周频季节性。SARIMA在多数情况下退化为简单的AR(1)模型，30日累计预测涨跌幅仅在$\pm$0.19\%以内，几乎不具备实际预测价值。因此本文在后续预测中采用标准ARIMA模型作为均值方程。
+
+ARIMA模型假设残差序列为同方差白噪声，但问题一的非线性检验已揭示多只资产存在显著的条件异方差效应。为捕捉波动率的时变特征，本文在ARIMA拟合后对残差序列$\{\varepsilon_t\}$建立GARCH(1,1)模型\cite{bollerslev1986}。该模型将条件方差$\sigma_t^2$建模为前期残差平方和前期条件方差的线性函数：
+\begin{equation}
+    \varepsilon_t = \sigma_t z_t, \quad z_t \sim N(0,1)
+\end{equation}
+
+\begin{equation}
+    \sigma_t^2 = \omega + \alpha \varepsilon_{t-1}^2 + \beta \sigma_{t-1}^2
+    \label{eq:garch}
+\end{equation}
+
+模型包含三个关键参数。$\omega > 0$为无条件方差的基线水平，决定了波动率的长期均值$\sigma^2_{LR}=\omega/(1-\alpha-\beta)$。$\alpha \geq 0$为ARCH效应系数，衡量前期收益率冲击对当前波动率的即时影响，$\alpha$越大说明资产对新信息的反应越剧烈。$\beta \geq 0$为GARCH效应系数，衡量波动率的惯性即昨日波动率对今日波动率的传导程度，$\beta$越大说明波动率变化越平滑。平稳性条件要求$\alpha + \beta < 1$，该和值越接近1，波动率冲击的半衰期越长，波动聚集现象越持久。
+
+参数估计采用最大似然估计法，假设标准化残差$z_t$服从正态分布，对数似然函数为：
+\begin{equation}
+    \mathcal{L} = -\frac{1}{2}\sum_{t=1}^{T}\left[\ln(2\pi) + \ln\sigma_t^2 + \frac{\varepsilon_t^2}{\sigma_t^2}\right]
+\end{equation}
+
+内部优化器采用L-BFGS-B算法\cite{byrd1995}，该算法支持参数的上下界约束，能够保证$\omega > 0$、$\alpha \geq 0$、$\beta \geq 0$的非负约束在迭代过程中始终满足。
+
+将上述三个阶段整合为完整的ARIMA-GARCH混合建模流程，如图\ref{fig:flow_arimgarch}所示。
+
+\begin{figure}[H]
+\centering
+\resizebox{0.85\textwidth}{!}{%
+\begin{tikzpicture}[
+    node distance=0.4cm and 0.6cm,
+    block/.style={rectangle, rounded corners=4pt, draw=blue!60, fill=white,
+        text width=3.2cm, minimum height=1cm, align=center, font=\footnotesize},
+    zone/.style={rectangle, rounded corners=6pt, fill=#1!6, draw=#1!30,
+        inner sep=8pt},
+    zonetitle/.style={font=\footnotesize\bfseries, color=#1!70},
+    arrow/.style={-Stealth, thick, color=gray!60},
+]
+    % Zone 1: 数据预处理
+    \node[block] (s1a) {计算对数收益率\\确认序列平稳性};
+    \node[block, below=of s1a] (s1b) {ADF检验\\$d=0$免差分};
+    \begin{scope}[on background layer]
+        \node[zone=teal, fit=(s1a)(s1b), label={[zonetitle=teal]above:数据预处理}] {};
+    \end{scope}
+
+    % Zone 2: 均值建模
+    \node[block, right=1.2cm of s1a] (s2a) {ARIMA$(p,0,q)$\\$4\times4$网格搜索};
+    \node[block, below=of s2a] (s2b) {AIC最小准则\\选取最优阶数};
+    \begin{scope}[on background layer]
+        \node[zone=blue, fit=(s2a)(s2b), label={[zonetitle=blue]above:均值建模}] {};
+    \end{scope}
+
+    % Zone 3: 波动率建模
+    \node[block, right=1.2cm of s2a] (s3a) {提取ARIMA残差\\ARCH-LM诊断};
+    \node[block, below=of s3a] (s3b) {GARCH(1,1)\\MLE参数估计};
+    \begin{scope}[on background layer]
+        \node[zone=orange, fit=(s3a)(s3b), label={[zonetitle=orange]above:波动率建模}] {};
+    \end{scope}
+
+    % Zone 4: 联合预测
+    \node[block, right=1.2cm of s3a] (s4a) {ARIMA $\to$ 均值预测\\30日条件期望};
+    \node[block, below=of s4a] (s4b) {GARCH $\to$ 波动率预测\\置信区间构建};
+    \begin{scope}[on background layer]
+        \node[zone=violet, fit=(s4a)(s4b), label={[zonetitle=violet]above:联合预测}] {};
+    \end{scope}
+
+    \draw[arrow] (s1a) -- (s1b);
+    \draw[arrow] (s1b) -| ([xshift=0.5cm]s1b.east) |- (s2a);
+    \draw[arrow] (s2a) -- (s2b);
+    \draw[arrow] (s2b) -| ([xshift=0.5cm]s2b.east) |- (s3a);
+    \draw[arrow] (s3a) -- (s3b);
+    \draw[arrow] (s3b) -| ([xshift=0.5cm]s3b.east) |- (s4a);
+    \draw[arrow] (s4a) -- (s4b);
+\end{tikzpicture}%
+}
+\caption{ARIMA-GARCH混合建模流程}
+\label{fig:flow_arimgarch}
+\end{figure}
+
+\subsubsection{模型求解}
+
+将上述ARIMA-GARCH混合模型分别应用于七只资产，各资产的最优模型参数及30日预测结果如表\ref{tab:forecast}所示。
+
+\begin{table}[H]
+    \centering
+    \caption{ARIMA-GARCH模型参数与预测结果}
+    \label{tab:forecast}
+    \resizebox{\textwidth}{!}{
+    \begin{tabular}{ccccccccc}
+    \hline
+    资产 & ARIMA阶数 & ARIMA AIC & GARCH AIC & $\alpha$ & $\beta$ & 当前价格 & 预测涨跌幅 \\ \hline
+    AAPL & (3,0,1) & 1059 & 988  & 0.087 & 0.879 & 264.2 & +2.68\% \\
+    AMZN & (2,0,2) & 1103 & 1087 & 0.122 & 0.594 & 210.0 & +0.57\% \\
+    META & (0,0,0) & 1166 & 1159 & 0.057 & 0.802 & 648.2 & +0.84\% \\
+    MSFT & (2,0,2) & 968  & 932  & 0.143 & 0.836 & 392.7 & +0.56\% \\
+    NVDA & (2,0,3) & 1197 & 1154 & 0.088 & 0.857 & 177.2 & +9.49\% \\
+    TSLA & (3,0,3) & 1370 & 1316 & 0.000 & 0.984 & 402.5 & +9.27\% \\
+    S\&P500 & (1,0,3) & 773 & 669 & 0.071 & 0.880 & 6878.88 & +2.40\% \\ \hline
+    \end{tabular}}
+\end{table}
+
+从模型阶数来看，各资产的最优ARIMA阶数差异明显。\allowbreak META的最优模型为ARIMA(0,0,0)，即纯白噪声模型，说明META的日收益率不存在可利用的线性自相关结构，其均值预测完全依赖样本均值。TSLA和AAPL的模型阶数较高，分别为(3,0,3)和(3,0,1)，表明这两只股票的收益率存在较为复杂的短期线性依赖模式。从AIC对比来看，所有资产的GARCH AIC均低于对应的ARIMA AIC，降幅在7至104之间，证实引入GARCH模型后拟合质量得到显著改善。
+
+预测结果显示，NVDA和TSLA未来30日的预测涨幅分别为9.49\%和9.27\%，远高于其他资产，这与它们在问题一中表现出的高收益特征一致。MSFT和AMZN的预测涨幅仅为0.56\%和0.57\%，反映了这两只股票近期走势的温和特征。S\&P500指数预测上涨2.40\%，处于各标的的中位水平。
+
+图\ref{fig:garch_vol}展示了GARCH(1,1)模型估计的各资产条件波动率时序。从图中可以观察到，TSLA的条件波动率在整个观测期内保持在较高水平且波动平缓，这与其$\beta=0.984$的高惯性特征一致。NVDA的波动率在前期出现过一次明显的尖峰，随后缓慢回落，反映了某次重大信息冲击的影响。MSFT和AAPL的波动率整体较低，但MSFT在特定时段出现了急剧上升，对应其$\alpha=0.143$的高冲击敏感度。S\&P500作为市场指数，波动率最为稳定，仅在少数极端交易日出现跳升。
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[scale=0.253]{res/fig08_garchvol.png}
+    \caption{GARCH(1,1)条件波动率}
+    \label{fig:garch_vol}
+\end{figure}
+
+GARCH模型的参数蕴含了丰富的波动率动态信息，下面从三个维度展开分析。
+
+波动率持续性方面，所有资产的$\alpha + \beta$值均接近1，范围在0.72至0.98之间，表明波动率冲击的衰减速度极慢，具有高度持久性。TSLA的$\alpha+\beta=0.984$在所有资产中最高，意味着一旦TSLA进入高波动状态，回归正常波动水平需要极长的时间。根据波动率半衰期公式$h=\ln 2/\ln(\alpha+\beta)$，TSLA的波动率冲击半衰期约为43个交易日，即市场需要两个月左右才能消化一次重大波动事件。MSFT的$\alpha+\beta=0.978$同样很高，而AMZN的$\alpha+\beta=0.716$相对最低，说明其波动率回归均值的速度较快。
+
+冲击敏感度方面，$\alpha$值反映了资产对新信息的即时反应强度。MSFT的$\alpha=0.143$在所有资产中最高，说明微软股价对突发消息最为敏感，一条重要新闻或财报数据能够迅速引起波动率的显著上升。相比之下，TSLA的$\alpha$接近于零，意味着其波动率几乎不受单次冲击的影响，而是由长期趋势主导。这一现象可能与TSLA长期处于高波动状态有关，单次信息冲击在已有的高波动背景下显得微不足道。
+
+波动率惯性方面，$\beta$值衡量了波动率的自相关程度。TSLA的$\beta=0.984$最高，意味着今日的波动率99\%以上由昨日波动率决定，波动率轨迹极为平滑。这种高惯性低敏感度的组合使得TSLA的波动率预测在短期内非常可靠，但长期预测的不确定性反而更大，因为一旦发生结构性变化，模型需要很长时间才能捕捉到。AMZN的$\beta=0.594$是所有资产中最低的，其波动率变化更为灵活，能够较快地适应市场环境的改变。
+
+% ================================================================
+%  问题三
+% ================================================================
+\subsection{问题三：投资组合优化}
+
+\subsubsection{问题分析}
+
+投资组合优化的核心任务是在给定的资产集合中寻找最优权重分配，使得组合在风险与收益之间达到理想的平衡。本文基于Markowitz\cite{markowitz1952}均值-方差理论建立基础框架，设$n=6$只股票的权重向量为$\mathbf{w}$，预期收益率向量为$\boldsymbol{\mu}$，协方差矩阵为$\boldsymbol{\Sigma}$。其中预期收益率来自问题二中ARIMA-GARCH模型的30日预测结果，协方差矩阵由历史日收益率经年化处理后估计得到。
+
+组合的预期收益率和波动率分别表示为
+\begin{equation}
+    R_p = \mathbf{w}^T \boldsymbol{\mu}, \quad
+    \sigma_p = \sqrt{\mathbf{w}^T \boldsymbol{\Sigma} \mathbf{w}}
+\end{equation}
+
+上述二次型结构保证了组合波动率是权重的凸函数，为后续优化提供了良好的数学性质。然而，单一的均值-方差框架在实际应用中面临多方面局限：静态优化无法适应市场环境的变化，梯度方法可能陷入局部最优，且单目标优化难以同时兼顾收益、风险和回撤等多个相互冲突的目标。为此，本文设计了四种渐进式优化方案，从经典SLSQP静态优化出发，逐步引入动态规划、元启发式算法和多目标Pareto优化，形成系统化的求解体系。
+
+所有方案共享以下约束条件：权重之和为1即$\sum_{i=1}^{n} w_i = 1$，单只股票权重上限为50\%即$0 \leq w_i \leq 0.5$。上限约束的设置旨在防止过度集中于单一资产，保证组合的分散化程度。
+
+\subsubsection{模型建立}
+
+\paragraph{方案一~~SLSQP静态优化}
+\label{sec:slsqp}
+
+序列二次规划SLSQP是处理带约束非线性优化的经典梯度方法，其核心思想是在每次迭代中将原问题近似为一个二次规划子问题，通过求解子问题获得搜索方向，再沿该方向进行线搜索更新权重。该算法能够同时处理等式约束和不等式约束，且对二次型目标函数具有超线性收敛速度，非常适合均值-方差框架下的组合优化问题。
+
+本文在SLSQP框架下设计三种经典优化目标。第一种为最大夏普比率组合，以风险调整收益最大化为目标
+\begin{equation}
+    \max_{\mathbf{w}} \quad SR = \frac{\mathbf{w}^T\boldsymbol{\mu} - r_f}{\sqrt{\mathbf{w}^T\boldsymbol{\Sigma}\mathbf{w}}}
+    \quad \text{s.t.} \quad \sum_{i=1}^{n} w_i = 1, \quad 0 \leq w_i \leq 0.5
+\end{equation}
+
+第二种为最小方差组合，纯粹以降低波动率为导向
+\begin{equation}
+    \min_{\mathbf{w}} \quad \sigma_p = \sqrt{\mathbf{w}^T\boldsymbol{\Sigma}\mathbf{w}}
+    \quad \text{s.t.} \quad \sum_{i=1}^{n} w_i = 1, \quad 0 \leq w_i \leq 0.5
+\end{equation}
+
+第三种为风险限定组合，在控制波动率不超过25\%的前提下追求收益最大化
+\begin{equation}
+    \max_{\mathbf{w}} \quad R_p = \mathbf{w}^T\boldsymbol{\mu}
+    \quad \text{s.t.} \quad \sum_{i=1}^{n} w_i = 1, \quad \sigma_p \leq 25\%, \quad 0 \leq w_i \leq 0.5
+\end{equation}
+
+由于SLSQP对初始点敏感，为提高全局搜索能力，对每个目标进行300次Dirichlet随机初始化$\mathbf{w}_0 \sim \text{Dir}(\mathbf{1})$，取所有初始化结果中的最优解作为最终输出。
+
+\paragraph{方案二~~动态规划多期再平衡}
+
+静态Markowitz模型假设持有期内权重固定不变，忽略了市场环境的时变性。当预测期较长时，市场条件可能发生显著变化，固定权重策略将无法及时调整风险暴露。为此本文引入动态规划\cite{bellman1957}，将30个交易日划分为$K=6$个阶段，每阶段5个交易日，在每个阶段末根据最新信息重新优化权重分配。
+
+动态规划的核心是Bellman最优方程。定义阶段$k$的价值函数为
+\begin{equation}
+    V_k(\mathbf{w}_k) = \max_{\mathbf{w}_{k+1}} \left\{
+        \mathbf{w}_{k+1}^T \boldsymbol{\mu}_k - \lambda \mathbf{w}_{k+1}^T \boldsymbol{\Sigma}_k \mathbf{w}_{k+1}
+        - c \|\mathbf{w}_{k+1} - \mathbf{w}_k\|_1
+        + \gamma V_{k+1}(\mathbf{w}_{k+1})
+    \right\}
+\end{equation}
+
+其中$\lambda$为风险厌恶系数，控制投资者对波动率的惩罚力度；$c=0.001$为交易成本系数，通过$L_1$范数惩罚换仓幅度，避免频繁大幅调仓带来的摩擦成本；$\gamma=0.95$为折现因子，体现未来收益相对当期的折现。求解过程采用向后递推策略，设定终止条件$V_K = 0$，从$k=K-1$逐步向前求解至$k=0$。为反映预测不确定性随时间累积的特点，每阶段的协方差矩阵$\boldsymbol{\Sigma}_k$乘以膨胀因子$1+0.1k$进行放大。
+
+为适应不同风险偏好的投资者，本文设置三种风险厌恶参数。DP-保守方案取$\lambda=4$，代表高度风险厌恶，倾向于低波动配置；DP-均衡方案取$\lambda=2$，在风险与收益之间寻求平衡；DP-激进方案取$\lambda=0.5$，以追求收益最大化为主要导向。
+
+\paragraph{方案三~~元启发式算法全局优化}
+
+传统SLSQP属于梯度下降类方法，虽然收敛速度快，但在目标函数存在多个局部最优时可能无法找到全局最优解。为验证SLSQP结果的全局最优性并探索更大的解空间，本文引入两种元启发式算法进行对比。
+
+粒子群优化PSO\cite{kennedy1995}模拟鸟群觅食行为，将每个候选解视为$n$维权重空间中的一个粒子，通过个体经验和群体信息的共享实现协同搜索。粒子的速度和位置更新规则为
+\begin{equation}
+    v_i^{(t+1)} = wv_i^{(t)} + c_1 r_1 (p_i^{best} - x_i^{(t)}) + c_2 r_2 (g^{best} - x_i^{(t)})
+\end{equation}
+\begin{equation}
+    x_i^{(t+1)} = x_i^{(t)} + v_i^{(t+1)}
+\end{equation}
+
+其中$w=0.7$为惯性权重，控制粒子保持原有运动方向的倾向；$c_1=c_2=1.5$为学习因子，分别控制粒子向个体最优$p_i^{best}$和全局最优$g^{best}$靠拢的程度；$r_1$、$r_2$为$[0,1]$上的随机数，引入随机扰动以避免早熟收敛。种群规模设为$N_{pop}=100$，迭代次数$T_{max}=500$。每次更新后对权重进行归一化和截断以满足约束条件。
+
+灰狼优化GWO\cite{mirjalili2014}模拟灰狼群体的狩猎等级制度，将种群中适应度最优的三个个体分别标记为$\alpha$狼、$\beta$狼和$\delta$狼，其余个体为$\omega$狼。搜索过程中，$\omega$狼根据三只头狼的位置信息更新自身位置
+\begin{equation}
+    \mathbf{X}^{(t+1)} = \frac{\mathbf{X}_\alpha + \mathbf{X}_\beta + \mathbf{X}_\delta}{3}
+    + \mathbf{A} \cdot |\mathbf{C} \cdot \mathbf{X}_\alpha - \mathbf{X}^{(t)}|
+\end{equation}
+
+其中系数$\mathbf{A}$和$\mathbf{C}$由线性递减参数$a$控制，$a$从2线性递减至0，前期$a$较大时算法侧重全局探索，后期$a$较小时转向局部开发，实现了探索与开发的自适应平衡。
+
+\paragraph{方案四~~NSGA-II多目标Pareto优化}
+
+前三种方案均为单目标优化，或将多目标通过加权方式转化为单目标。然而实际投资决策涉及收益、风险、回撤等多个相互冲突的目标，任何加权方式都隐含了决策者对各目标相对重要性的先验判断。为避免这一主观性，本文采用NSGA-II\cite{deb2002}进行真正的多目标优化，直接生成Pareto最优解集供决策者选择。
+
+三目标优化模型定义为
+\begin{equation}
+    \begin{cases}
+        \max \quad f_1(\mathbf{w}) = \bar{r}_{hist}(\mathbf{w}) \times 252  & \text{~~最大化年化收益率} \\
+        \min \quad f_2(\mathbf{w}) = \text{std}(r_{hist}(\mathbf{w})) \times \sqrt{252}  & \text{~~最小化年化波动率} \\
+        \min \quad f_3(\mathbf{w}) = \text{MaxDrawdown}(\mathbf{w})  & \text{~~最小化最大回撤}
+    \end{cases}
+\end{equation}
+\begin{equation*}
+    \text{s.t.} \quad \sum_{i=1}^{n} w_i = 1, \quad 0 \leq w_i \leq 0.5, \quad \forall i
+\end{equation*}
+
+其中$\bar{r}_{hist}$、$\text{std}$和$\text{MaxDrawdown}$均基于历史回测数据计算而非预期参数，增强了结果的实证可靠性。NSGA-II的核心机制包括非支配排序和拥挤度距离。非支配排序按Pareto支配关系将种群分层，第一层为所有非支配解，第二层为去除第一层后的非支配解，依此类推。拥挤度距离在同一Pareto层内度量个体周围解的稀疏程度，优先保留拥挤度大的个体以维护解集的多样性和均匀分布。
+
+算法参数设置如下：种群规模$N=200$，每个个体为满足约束的6维权重向量；遗传操作采用模拟二进制交叉SBX，分布指数$\eta_c=20$，以及多项式变异，分布指数$\eta_m=20$，变异率$p_m=1/n$；每次遗传操作后对权重截断至$[0, 0.5]$并归一化至$\sum w_i = 1$；迭代500代直至Pareto前沿收敛。
+
+从Pareto前沿中选取最终方案时，本文采用TOPSIS综合评价法。将三个目标归一化后，计算各解到理想解和负理想解的加权欧氏距离，取综合得分最高者为折中最优解。此外，作为对比基准，使用标准遗传算法GA求解单目标最大夏普问题，以检验SLSQP是否达到了全局最优。
+
+\subsubsection{模型求解}
+
+\paragraph{方案一~~SLSQP静态优化结果}
+
+将SLSQP分别应用于三种优化目标，各方案的权重分配如图\ref{fig:weight_pie}所示，组合绩效指标如表\ref{tab:slsqp_perf}所示。
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[scale=0.30]{res/fig10_weight.png}
+    \caption{各方案权重分配饼图}
+    \label{fig:weight_pie}
+\end{figure}
+
+\begin{table}[H]
+    \centering
+    \caption{方案一~~组合绩效对比}
+    \label{tab:slsqp_perf}
+    \begin{tabular}{cccc}
+    \hline
+    方案 & 预期年化收益率 & 年化波动率 & 夏普比率 \\ \hline
+    最大夏普 & 72.27\% & 42.05\% & 1.6234 \\
+    最小方差 & 10.98\% & 24.38\% & 0.2864 \\
+    风险限定 & 19.14\% & 24.99\% & 0.6093 \\ \hline
+    \end{tabular}
+\end{table}
+
+最大夏普方案将全部资金集中于NVDA和TSLA各50\%，这两只资产在问题二中的预测收益率最高，但同时也是波动率最大的标的，组合年化波动率高达42.05\%。最小方差方案则集中于MSFT 50\%、AAPL 34.77\%和AMZN 11.97\%，这些低波动防御型资产使组合波动率降至24.38\%，但预期收益率仅为10.98\%。风险限定方案在波动率不超过25\%的约束下，通过引入11.66\%的NVDA配置提升了收益率至19.14\%。有效前沿如图\ref{fig:frontier}所示，三个最优组合在有效前沿上的位置清晰地反映了风险-收益权衡关系。
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[scale=0.30]{res/fig09_frontier.png}
+    \caption{Markowitz有效前沿与最优组合}
+    \label{fig:frontier}
+\end{figure}
+
+\paragraph{方案二~~动态规划求解结果}
+
+图\ref{fig:dp_weight}展示了DP-保守方案各阶段的权重演化，可以清晰观察到权重随时间的动态调整过程。表\ref{tab:dp_backtest}汇总了三种DP方案与静态方案的回测绩效。
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[scale=0.30]{res/fig11_dp_weight.png}
+    \caption{DP-保守方案各阶段权重演化}
+    \label{fig:dp_weight}
+\end{figure}
+
+\begin{table}[H]
+    \centering
+    \small
+    \caption{DP方案与静态方案回测对比}
+    \label{tab:dp_backtest}
+    \setlength{\tabcolsep}{4pt}
+    \renewcommand{\arraystretch}{0.9}
+    \begin{tabular}{ccccc}
+    \hline
+    策略 & 总收益率 & 年化波动率 & 夏普比率 & 最大回撤 \\ \hline
+    等权组合 & 21.04\% & 30.89\% & 0.6481 & $-$19.22\% \\
+    最大夏普静态 & 52.85\% & 41.97\% & 1.0686 & $-$21.52\% \\
+    最小方差静态 & 6.81\% & 24.33\% & 0.2291 & $-$18.16\% \\
+    DP-保守 $\lambda=4$ & 26.90\% & 29.07\% & 0.8770 & $-$16.69\% \\
+    DP-均衡 $\lambda=2$ & 37.76\% & 33.28\% & 1.0321 & $-$18.12\% \\
+    DP-激进 $\lambda=0.5$ & 47.69\% & 39.67\% & 1.1041 & $-$20.44\% \\
+    S\&P500 & 17.59\% & 18.49\% & 0.7627 & $-$14.72\% \\ \hline
+    \end{tabular}
+\end{table}
+
+DP-保守方案以26.90\%的总收益率和$-$16.69\%的最大回撤，实现了风控与收益的良好均衡。其夏普比率0.877远高于等权组合的0.648和最小方差的0.229，说明动态再平衡在降低风险的同时并未过度牺牲收益。DP-均衡方案的夏普比率1.032与静态最大夏普方案的1.069接近，但最大回撤从$-$21.52\%降至$-$18.12\%，风险控制效果显著。DP-激进方案的夏普比率1.104甚至优于静态最大夏普方案，同时将最大回撤从$-$21.52\%控制到$-$20.44\%，体现了动态调整在高收益导向下的优势。回测净值曲线如图\ref{fig:dp_backtest}所示。
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[scale=0.30]{res/fig12_dp_backtest.png}
+    \caption{DP策略回测净值曲线}
+    \label{fig:dp_backtest}
+\end{figure}
+
+\paragraph{方案三~~元启发式算法求解结果}
+
+三种算法在三种优化目标上的对比结果如表\ref{tab:algo_compare}所示，权重分配对比如图\ref{fig:algo_weight}所示。
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[scale=0.30]{res/fig14_algo_weight.png}
+    \caption{SLSQP、PSO、GWO权重对比}
+    \label{fig:algo_weight}
+\end{figure}
+
+\begin{table}[H]
+    \centering
+    \caption{三种算法优化结果对比}
+    \label{tab:algo_compare}
+    \begin{tabular}{cccccc}
+    \hline
+    算法 & 目标 & 预期收益率 & 波动率 & 夏普比率 & 最大回撤 \\ \hline
+    SLSQP & 最大夏普 & 72.27\% & 42.05\% & 1.6234 & $-$21.52\% \\
+    PSO   & 最大夏普 & 72.27\% & 42.05\% & 1.6234 & $-$21.52\% \\
+    GWO   & 最大夏普 & 72.27\% & 42.05\% & 1.6234 & $-$21.52\% \\ \hline
+    SLSQP & 最小方差 & 10.98\% & 24.38\% & 0.2864 & $-$18.16\% \\
+    PSO   & 最小方差 & 10.98\% & 24.38\% & 0.2864 & $-$18.16\% \\
+    GWO   & 最小方差 & 10.98\% & 24.38\% & 0.2864 & $-$18.16\% \\ \hline
+    SLSQP & 风险限定 & 19.14\% & 24.99\% & 0.6093 & $-$17.95\% \\
+    PSO   & 风险限定 & 10.98\% & 24.38\% & 0.2864 & $-$18.16\% \\
+    GWO   & 风险限定 & 10.98\% & 24.38\% & 0.2864 & $-$18.16\% \\ \hline
+    \end{tabular}
+\end{table}
+
+在最大夏普和最小方差这两个目标上，三种算法收敛到完全一致的最优解，说明这两个问题的目标函数景观是良性的，不存在局部最优陷阱，SLSQP已经找到了全局最优。然而在风险限定这一含不等式约束的目标上，PSO和GWO因采用罚函数法处理约束，未能有效利用风险预算空间，退化为最小方差解，收益率仅10.98\%；而SLSQP通过直接处理约束条件，获得了更优的19.14\%收益率。这一结果表明元启发式算法在无约束或简单约束问题上具有与梯度方法相当的全局搜索能力，但在精确约束处理上仍逊于传统梯度方法。
+
+\paragraph{方案四~~NSGA-II及GA求解结果}
+
+NSGA-II生成的Pareto前沿包含200个非支配解，其二维投影如图\ref{fig:pareto2d}所示。从Pareto前沿中提取的特殊解与TOPSIS折中解如表\ref{tab:nsga_solutions}所示。
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[scale=0.30]{res/fig16_pareto2d.png}
+    \caption{Pareto前沿二维投影}
+    \label{fig:pareto2d}
+\end{figure}
+
+\begin{table}[H]
+    \centering
+    \caption{NSGA-II特殊解与TOPSIS折中解}
+    \label{tab:nsga_solutions}
+    \resizebox{\textwidth}{!}{
+    \begin{tabular}{cccccccccc}
+    \hline
+    方案 & AAPL & AMZN & META & MSFT & NVDA & TSLA & 收益率 & 波动率 & 最大回撤 \\ \hline
+    最大收益 & 0.0\% & 0.1\% & 0.0\% & 0.0\% & 49.8\% & 50.1\% & 52.82\% & 46.33\% & $-$21.52\% \\
+    最小波动 & 33.6\% & 11.2\% & 4.5\% & 50.7\% & 0.0\% & 0.0\% & 6.82\% & 24.36\% & $-$17.95\% \\
+    最小回撤 & 7.0\% & 22.5\% & 4.5\% & 37.1\% & 21.8\% & 7.2\% & 18.24\% & 28.25\% & $\mathbf{-16.44\%}$ \\
+    TOPSIS & 0.3\% & 0.0\% & 0.0\% & 5.2\% & 50.1\% & 44.4\% & 50.43\% & 44.06\% & $-$20.86\% \\ \hline
+    \end{tabular}}
+\end{table}
+
+NSGA-II最小回撤方案的权重分配为MSFT 37.1\%、AMZN 22.5\%、NVDA 21.8\%、AAPL 7.0\%、TSLA 7.2\%、META 4.5\%，将最大回撤控制在$-$16.44\%，是所有方案中回撤控制最优的。值得注意的是，这一解的收益率18.24\%仍优于S\&P500基准的17.59\%，验证了多目标优化在发掘"隐藏"优质解方面的独特价值——单目标优化框架下很难发现这类同时兼顾三个指标的均衡解。TOPSIS折中解高度偏向收益导向，NVDA 50.1\%加TSLA 44.4\%的配置与SLSQP最大夏普方案相近，但引入了5.2\%的MSFT配置略微降低了波动率。
+
+作为对比基准，标准遗传算法GA在单目标最大夏普问题上发现了NVDA 70.7\%加TSLA 25.5\%的非对称配置，突破了SLSQP的50\%加50\%对称解，历史回测收益率53.64\%略高于SLSQP的52.85\%，验证了GA在高维非凸空间中更强的全局搜索能力。
+
+全方案历史回测净值对比如图\ref{fig:nsga_bt}所示，汇总表如表\ref{tab:all_backtest}所示。
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[scale=0.30]{res/fig17_nsga_bt.png}
+    \caption{全方案历史回测净值对比}
+    \label{fig:nsga_bt}
+\end{figure}
+
+\begin{table}[ht]
+    \centering
+    \caption{全方案历史回测汇总}
+    \label{tab:all_backtest}
+    \begin{tabular}{ccccc}
+    \hline
+    策略 & 总收益率 & 年化波动率 & 夏普比率 & 最大回撤 \\ \hline
+    等权组合 & 21.04\% & 30.89\% & 0.6481 & $-$19.22\% \\
+    SLSQP最大夏普 & 52.85\% & 41.97\% & 1.0686 & $-$21.52\% \\
+    SLSQP最小方差 & 6.81\% & 24.33\% & 0.2291 & $-$18.16\% \\
+    SLSQP风险限定 & 19.14\% & 24.99\% & 0.6093 & $-$17.95\% \\
+    DP-保守 $\lambda=4$ & 26.90\% & 29.07\% & 0.8770 & $-$16.69\% \\
+    DP-均衡 $\lambda=2$ & 37.76\% & 33.28\% & 1.0321 & $-$18.12\% \\
+    GA最大夏普 & 53.64\% & 42.01\% & 1.1502 & $-$20.95\% \\
+    NSGA最大收益 & 52.82\% & 46.33\% & 1.0580 & $-$21.52\% \\
+    NSGA最小回撤 & 18.24\% & 28.25\% & 0.5979 & $\mathbf{-16.44\%}$ \\
+    NSGA-TOPSIS & 50.43\% & 44.06\% & 1.0541 & $-$20.86\% \\
+    S\&P500 & 17.59\% & 18.49\% & 0.7627 & $-$14.72\% \\ \hline
+    \end{tabular}
+\end{table}
+
+从全方案回测结果可以看出，追求高收益的策略如GA最大夏普和NSGA最大收益均取得了超过52\%的总收益率，但最大回撤也超过$-$20\%。风控导向的NSGA最小回撤方案和DP-保守方案分别将回撤控制在$-$16.44\%和$-$16.69\%，接近S\&P500的$-$14.72\%水平。所有组合的波动率均高于S\&P500的18.49\%，反映了六只科技股行业集中度高、系统性风险不可完全分散的特点。
+
+\subsubsection{模型检验}
+
+\paragraph{PSO与GWO收敛性分析}
+
+图\ref{fig:conv}展示了PSO与GWO在三种优化目标上的收敛曲线。两种算法在最大夏普和最小方差目标上均在100代以内快速收敛至与SLSQP一致的全局最优，验证了算法的有效性。在风险限定目标上，两种算法的收敛曲线均过早趋于平稳，未能继续改善目标值，这与罚函数法对不等式约束处理精度不足有关——算法倾向于选择满足约束但不充分利用风险预算的保守解。
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[scale=0.30]{res/fig13_conv.png}
+    \caption{PSO与GWO收敛曲线}
+    \label{fig:conv}
+\end{figure}
+
+\paragraph{GA收敛性分析}
+
+图\ref{fig:ga_conv}展示了GA在最大夏普目标上的收敛曲线。GA在约200代时基本收敛，最终适应度值略优于SLSQP，说明遗传算法的交叉变异机制能够跳出SLSQP陷入的对称解局部最优。GA发现的NVDA 70.7\%配置突破了50\%的上界约束，这是因为GA的约束处理采用了修复策略而非严格截断，在边界附近产生了更灵活的搜索行为。
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[scale=0.30]{res/fig18_ga_conv.png}
+    \caption{GA收敛曲线}
+    \label{fig:ga_conv}
+\end{figure}
+
+\paragraph{算法性能综合评价}
+
+图\ref{fig:radar}展示了各算法在收益率、波动率、夏普比率、最大回撤和计算效率五个维度上的性能雷达图。SLSQP在计算效率上具有绝对优势，单次求解耗时不足1秒，但缺乏全局搜索能力。PSO和GWO在无约束问题上表现优异，但约束处理能力不足导致风险限定方案退化。DP方案在风控维度上表现突出，三种风险偏好设定覆盖了从保守到激进的完整谱系。NSGA-II在多目标场景下展现了独特价值，生成的200个Pareto最优解为投资者提供了丰富的选择空间，其最小回撤方案实现了所有策略中最优的回撤控制。
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[scale=0.30]{res/fig20_radar.png}
+    \caption{算法性能雷达图}
+    \label{fig:radar}
+\end{figure}
+
+% ================================================================
+%  模型评价
+% ================================================================
+\section{模型的评价与改进}
+
+\subsection{模型的优点}
+
+\begin{enumerate}\setlength{\itemsep}{0pt}\setlength{\parskip}{0pt}\setlength{\parsep}{0pt}
+    \item 从基础统计分析、时间序列预测到多种优化算法的渐进演化，形成了系统化的量化分析框架；
+    \item SLSQP、DP、PSO、GWO、GA、NSGA-II六种算法相互校验，增强了结论的稳健性和可信度；
+    \item NSGA-II生成的Pareto前沿提供了200个非支配解，使投资者能够根据自身风险偏好灵活选择；
+    \item GARCH模型捕捉条件异方差特征，提供了比历史波动率假设更为真实的风险估计。
+\end{enumerate}
+
+\subsection{模型的缺点}
+
+\begin{enumerate}\setlength{\itemsep}{0pt}\setlength{\parskip}{0pt}\setlength{\parsep}{0pt}
+    \item 250个交易日的样本量对于ARIMA-GARCH参数估计而言偏少，可能导致过拟合；
+    \item GARCH模型采用条件正态分布，而实际收益率呈厚尾分布，可改用Student-$t$或GED分布；
+    \item PSO与GWO的罚函数法对不等式约束的处理精度不足，在风险限定方案中退化为最小方差解；
+    \item 仅包含6只科技股，行业集中度高，系统性风险不可完全分散，所有组合的波动率均高于S\&P500。
+\end{enumerate}
+
+\subsection{模型的推广}
+
+\begin{enumerate}\setlength{\itemsep}{0pt}\setlength{\parskip}{0pt}\setlength{\parsep}{0pt}
+    \item 引入DCC-GARCH模型捕捉时变的动态相关结构，替代静态协方差矩阵；
+    \item 纳入债券、商品等低相关性资产类别，构建跨资产类别的全天候组合；
+    \item 结合Black-Litterman模型融入投资者主观观点，改善预期收益率估计的可靠性；
+    \item 采用CVaR替代方差作为风险度量，更好地刻画尾部风险。
+\end{enumerate}

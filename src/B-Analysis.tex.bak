@@ -1,0 +1,273 @@
+\section{问题重述}
+\label{sec:que}
+
+近年来，美国科技行业经历了快速增长，科技股在全球资本市场中占据核心地位。AAPL（苹果）、AMZN（亚马逊）、META（脸书母公司）、MSFT（微软）、NVDA（英伟达）和TSLA（特斯拉）六只代表性科技股呈现出显著的差异化风险收益特征，如何基于历史数据进行量化分析并构建最优投资组合，是现代金融工程的核心问题之一。
+
+具体而言，本文需要解决以下三个问题：
+
+\begin{enumerate}
+    \item \textbf{问题一（历史统计分析）}：对六只科技股及S\&P500指数过去约一年（250个交易日）的历史数据进行全面统计分析，计算收益率、波动率、夏普比率、相关系数、Beta系数等关键指标，评估各资产的风险收益特征及相互关系；
+    \item \textbf{问题二（时间序列预测）}：建立合适的时间序列模型，对各资产未来30个交易日的收益率和价格进行预测，为组合优化提供预期收益率和风险的定量输入；
+    \item \textbf{问题三（投资组合优化）}：在Markowitz均值-方差框架下，运用多种优化算法（包括SLSQP、动态规划、粒子群算法、灰狼优化、遗传算法、NSGA-II等），构建满足不同风险偏好的最优投资组合，并通过历史回测验证策略的有效性。
+\end{enumerate}
+
+\section{问题分析}
+
+\subsection{问题一的问题分析}
+
+问题一要求从多个维度刻画资产的风险收益特征。本文从收益性（年化收益率）、风险性（年化波动率）、风险调整收益（夏普比率）、分布形态（偏度、峰度）、资产间联动性（Pearson相关系数）和系统性风险敞口（Beta系数）六个维度展开分析。此外，考虑到金融时间序列普遍存在的非线性特征（波动聚集、厚尾等），本文还引入Ljung-Box检验、ARCH-LM检验、BDS检验和Jarque-Bera检验，为问题二的模型选择提供统计学依据。
+
+\begin{figure}[H]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[
+    node distance=0.4cm and 0.6cm,
+    block/.style={rectangle, rounded corners=4pt, draw=blue!60, fill=white,
+        text width=2.6cm, minimum height=0.8cm, align=center, font=\footnotesize},
+    zone/.style={rectangle, rounded corners=6pt, fill=#1!6, draw=#1!30,
+        inner sep=8pt},
+    zonetitle/.style={font=\footnotesize\bfseries, color=#1!70},
+    arrow/.style={-Stealth, thick, color=gray!60},
+]
+    % Zone 1: 数据准备
+    \node[block] (raw) {历史价格数据\\250个交易日};
+    \node[block, below=of raw] (ret) {对数收益率\\$r_t=\ln(P_t/P_{t-1})$};
+    \begin{scope}[on background layer]
+        \node[zone=teal, fit=(raw)(ret), label={[zonetitle=teal]above:数据准备}] (z1) {};
+    \end{scope}
+
+    % Zone 2: 收益风险刻画
+    \node[block, right=1.2cm of raw] (stat1) {年化收益率\\年化波动率};
+    \node[block, below=of stat1] (stat2) {夏普比率\\偏度、峰度};
+    \begin{scope}[on background layer]
+        \node[zone=blue, fit=(stat1)(stat2), label={[zonetitle=blue]above:收益风险刻画}] (z2) {};
+    \end{scope}
+
+    % Zone 3: 关联性分析
+    \node[block, right=1.2cm of stat1] (corr) {Pearson\\相关系数矩阵};
+    \node[block, below=of corr] (beta) {CAPM\\Beta系数};
+    \begin{scope}[on background layer]
+        \node[zone=orange, fit=(corr)(beta), label={[zonetitle=orange]above:关联性分析}] (z3) {};
+    \end{scope}
+
+    % Zone 4: 非线性检验
+    \node[block, right=1.2cm of corr] (test1) {Ljung-Box\\ARCH-LM};
+    \node[block, below=of test1] (test2) {BDS检验\\Jarque-Bera};
+    \begin{scope}[on background layer]
+        \node[zone=violet, fit=(test1)(test2), label={[zonetitle=violet]above:非线性检验}] (z4) {};
+    \end{scope}
+
+    % Arrows
+    \draw[arrow] (ret) -| ([xshift=0.5cm]ret.east) |- (stat1);
+    \draw[arrow] (stat1) -- (stat2);
+    \draw[arrow] (stat2) -| ([xshift=0.5cm]stat2.east) |- (corr);
+    \draw[arrow] (corr) -- (beta);
+    \draw[arrow] (beta) -| ([xshift=0.5cm]beta.east) |- (test1);
+    \draw[arrow] (test1) -- (test2);
+    \draw[arrow] (raw) -- (ret);
+\end{tikzpicture}%
+}
+\caption{问题一求解流程}
+\label{fig:flow1}
+\end{figure}
+
+\subsection{问题二的问题分析}
+
+问题二的核心在于选择恰当的时间序列模型。本文采用渐进式建模策略：首先以ARIMA模型为基准建立均值方程；其次尝试SARIMA模型探索可能的周期性成分；最后引入GARCH(1,1)模型捕捉残差序列中的条件异方差结构。三种模型逐步递进，既保证了基础预测的可靠性，又充分挖掘了数据中的波动率动态特征。
+
+\begin{figure}[H]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[
+    node distance=0.4cm and 0.6cm,
+    block/.style={rectangle, rounded corners=4pt, draw=orange!60, fill=white,
+        text width=2.6cm, minimum height=0.8cm, align=center, font=\footnotesize},
+    decide/.style={diamond, draw=red!50, fill=red!6, aspect=2.2,
+        inner sep=1pt, font=\scriptsize, align=center},
+    zone/.style={rectangle, rounded corners=6pt, fill=#1!6, draw=#1!30,
+        inner sep=8pt},
+    zonetitle/.style={font=\footnotesize\bfseries, color=#1!70},
+    arrow/.style={-Stealth, thick, color=gray!60},
+]
+    % Zone 1: 均值建模
+    \node[block] (input) {收益率序列\\$\{r_t\}$};
+    \node[block, below=of input] (arima) {ARIMA$(p,0,q)$\\AIC网格搜索};
+    \begin{scope}[on background layer]
+        \node[zone=teal, fit=(input)(arima), label={[zonetitle=teal]above:均值建模}] (z1) {};
+    \end{scope}
+
+    % Zone 2: 季节性探索
+    \node[decide, right=1.2cm of input] (season) {周频\\季节性？};
+    \node[block, below=of season] (sarima) {SARIMA扩展\\季节性参数};
+    \begin{scope}[on background layer]
+        \node[zone=orange, fit=(season)(sarima), label={[zonetitle=orange]above:季节性探索}] (z2) {};
+    \end{scope}
+
+    % Zone 3: 波动率建模
+    \node[block, right=1.2cm of season] (resid) {残差序列\\ARCH-LM检验};
+    \node[block, below=of resid] (garch) {GARCH(1,1)\\条件异方差};
+    \begin{scope}[on background layer]
+        \node[zone=blue, fit=(resid)(garch), label={[zonetitle=blue]above:波动率建模}] (z3) {};
+    \end{scope}
+
+    % Zone 4: 预测输出
+    \node[block, right=1.2cm of resid] (mean) {均值预测\\30日收益率};
+    \node[block, below=of mean] (vol) {波动率预测\\置信区间};
+    \begin{scope}[on background layer]
+        \node[zone=violet, fit=(mean)(vol), label={[zonetitle=violet]above:预测输出}] (z4) {};
+    \end{scope}
+
+    % Arrows
+    \draw[arrow] (input) -- (arima);
+    \draw[arrow] (arima) -| ([xshift=0.5cm]arima.east) |- (season);
+    \draw[arrow] (season) -- node[right, font=\scriptsize]{否：无季节性} (sarima);
+    \draw[arrow] (sarima) -| ([xshift=0.5cm]sarima.east) |- (resid);
+    \draw[arrow] (resid) -- (garch);
+    \draw[arrow] (garch) -| ([xshift=0.5cm]garch.east) |- (mean);
+    \draw[arrow] (mean) -- (vol);
+\end{tikzpicture}%
+}
+\caption{问题二求解流程}
+\label{fig:flow2}
+\end{figure}
+
+\subsection{问题三的问题分析}
+
+问题三是一个约束非线性优化问题，目标函数可能为非凸函数，存在多个局部最优解。本文采用多算法渐进演化策略：
+\vspace{-0.5em}
+\begin{enumerate}\itemsep=0pt \parskip=0pt \parsep=0pt
+    \item 以SLSQP序列二次规划为基准，建立最大夏普、最小方差、风险限定三种经典优化方案；
+    \item 引入动态规划实现多期再平衡，在时间维度上扩展静态优化；
+    \item 采用PSO粒子群和GWO灰狼优化进行全局搜索，与传统梯度方法进行对比；
+    \item 利用NSGA-II多目标遗传算法，同时优化收益率、波动率和最大回撤三个目标，生成Pareto前沿，提供完整的决策支持。
+\end{enumerate}
+
+\begin{figure}[H]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[
+    node distance=0.4cm and 0.6cm,
+    block/.style={rectangle, rounded corners=4pt, draw=violet!60, fill=white,
+        text width=2.6cm, minimum height=0.8cm, align=center, font=\footnotesize},
+    zone/.style={rectangle, rounded corners=6pt, fill=#1!6, draw=#1!30,
+        inner sep=8pt},
+    zonetitle/.style={font=\footnotesize\bfseries, color=#1!70},
+    arrow/.style={-Stealth, thick, color=gray!60},
+]
+    % Zone 1: 经典优化
+    \node[block] (input) {$\boldsymbol{\mu},\boldsymbol{\Sigma}$\\预期收益与协方差};
+    \node[block, below=of input] (slsqp) {SLSQP静态\\最大夏普/最小方差};
+    \begin{scope}[on background layer]
+        \node[zone=teal, fit=(input)(slsqp), label={[zonetitle=teal]above:经典优化}] (z1) {};
+    \end{scope}
+
+    % Zone 2: 动态扩展
+    \node[block, right=1.2cm of input] (dp) {动态规划\\Bellman $\times$ 6阶段};
+    \node[block, below=of dp] (rebal) {多期再平衡\\3种风险偏好};
+    \begin{scope}[on background layer]
+        \node[zone=blue, fit=(dp)(rebal), label={[zonetitle=blue]above:动态扩展}] (z2) {};
+    \end{scope}
+
+    % Zone 3: 元启发式搜索
+    \node[block, right=1.2cm of dp] (pso) {PSO粒子群\\全局搜索};
+    \node[block, below=of pso] (gwo) {GWO灰狼\\全局搜索};
+    \begin{scope}[on background layer]
+        \node[zone=orange, fit=(pso)(gwo), label={[zonetitle=orange]above:元启发式搜索}] (z3) {};
+    \end{scope}
+
+    % Zone 4: 多目标决策
+    \node[block, right=1.2cm of pso] (nsga) {NSGA-II\\Pareto前沿};
+    \node[block, below=of nsga] (topsis) {TOPSIS决策\\折中最优解};
+    \begin{scope}[on background layer]
+        \node[zone=violet, fit=(nsga)(topsis), label={[zonetitle=violet]above:多目标决策}] (z4) {};
+    \end{scope}
+
+    % Arrows
+    \draw[arrow] (input) -- (slsqp);
+    \draw[arrow] (slsqp) -| ([xshift=0.5cm]slsqp.east) |- (dp);
+    \draw[arrow] (dp) -- (rebal);
+    \draw[arrow] (rebal) -| ([xshift=0.5cm]rebal.east) |- (pso);
+    \draw[arrow] (pso) -- (gwo);
+    \draw[arrow] (gwo) -| ([xshift=0.5cm]gwo.east) |- (nsga);
+    \draw[arrow] (nsga) -- (topsis);
+\end{tikzpicture}%
+}
+\caption{问题三求解流程}
+\label{fig:flow3}
+\end{figure}
+
+\subsection{全局求解思路}
+
+\begin{figure}[H]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[
+    node distance=0.5cm and 1.2cm,
+    phase/.style={rectangle, rounded corners=6pt, draw=#1!70, fill=#1!10,
+        text width=4cm, minimum height=1.2cm, align=center, font=\small\bfseries},
+    io/.style={rectangle, rounded corners=3pt, draw=gray!60, fill=gray!6,
+        text width=3.2cm, minimum height=0.7cm, align=center, font=\footnotesize},
+    arrow/.style={-Stealth, thick, color=gray!60},
+    dataarrow/.style={-Stealth, thick, color=teal!50, dashed},
+]
+    % Phase nodes
+    \node[phase=blue] (p1) {问题一\\历史统计分析};
+    \node[phase=orange, right=1.8cm of p1] (p2) {问题二\\时间序列预测};
+    \node[phase=violet, right=1.8cm of p2] (p3) {问题三\\投资组合优化};
+
+    % Input/output
+    \node[io, above=0.6cm of p1] (data) {250日历史价格数据};
+    \node[io, below=0.6cm of p1] (o1) {风险收益画像\\非线性特征};
+    \node[io, below=0.6cm of p2] (o2) {30日预测收益\\条件波动率};
+    \node[io, below=0.6cm of p3] (o3) {最优权重配置\\回测验证};
+
+    % Arrows
+    \draw[arrow] (data) -- (p1);
+    \draw[arrow] (p1) -- (o1);
+    \draw[arrow] (p2) -- (o2);
+    \draw[arrow] (p3) -- (o3);
+    \draw[arrow] (p1) -- node[above, font=\footnotesize]{统计特征} (p2);
+    \draw[arrow] (p2) -- node[above, font=\footnotesize]{$\boldsymbol{\mu},\boldsymbol{\Sigma}$} (p3);
+    \draw[dataarrow] (o1) -| ([xshift=-0.4cm]p2.south) ;
+    \draw[dataarrow] (o2) -| ([xshift=-0.4cm]p3.south) ;
+\end{tikzpicture}%
+}
+\caption{全局求解思路流程图}
+\label{fig:flow_global}
+\end{figure}
+
+\section{模型假设与符号说明}
+
+\subsection{模型假设}
+
+\vspace{-0.5em}
+\begin{enumerate}\itemsep=0pt \parskip=0pt \parsep=0pt
+    \item 对数收益率近似服从正态分布，GARCH模型中放宽此假设以捕捉厚尾特征；
+    \item 不允许卖空，单只股票权重上限为50\%以防止过度集中；
+    \item 忽略交易成本、税收和滑点，动态规划方案中引入0.1\%的交易成本罚项；
+    \item 无风险利率取美国10年期国债收益率$r_f = 4.25\%$；
+    \item 收益率的协方差结构在预测期内保持相对稳定。
+\end{enumerate}
+
+\clearpage
+\subsection{符号说明}
+
+\begin{table}[h]
+    \centering
+    \begin{tabular}{m{0.2\textwidth}<{\centering}m{0.55\textwidth}<{\centering}}
+    \toprule
+    \textbf{符号} & \textbf{说明} \\
+    \midrule
+    $r_t$                        & 第$t$日的对数收益率 \\
+    $\sigma$                     & 年化波动率 \\
+    $\beta_i$                    & 资产$i$的CAPM Beta系数 \\
+    $\mathbf{w}$                 & 投资组合权重向量 \\
+    $\boldsymbol{\mu}$           & 预期收益率向量 \\
+    $\boldsymbol{\Sigma}$        & 收益率协方差矩阵 \\
+    $\sigma_t^2$                 & GARCH条件方差 \\
+    $\omega,\alpha,\beta$        & GARCH(1,1)模型参数 \\
+    $\lambda$                    & 风险厌恶系数 \\
+    $r_f$                        & 无风险利率 \\
+    \bottomrule
+    \end{tabular}
+\end{table}

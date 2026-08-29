@@ -1,0 +1,157 @@
+\ProvidesPackage{src/F-Define}
+
+\RequirePackage[]{graphicx}     % 图形库
+\RequirePackage[]{array}        % 表格列格式（m{}列、>{}修饰）
+\RequirePackage[]{booktabs}
+\RequirePackage{longtable}      % 三线表跨页断行
+\RequirePackage{tabularx}       % 摘要页信息表及自适应宽度三线表
+\RequirePackage[]{geometry}     % 用于定义文档的页边距
+\RequirePackage[]{amssymb}      % 数学符号包
+\RequirePackage[]{amsmath}      % 数学符号表
+\RequirePackage[]{amsthm}       % 数学定理证明环境
+\RequirePackage{listings}
+\RequirePackage{color}
+\RequirePackage{gbt7714}
+\RequirePackage{fancyhdr}
+\RequirePackage[table,xcdraw]{xcolor}
+\RequirePackage{url}
+\RequirePackage{hyperref}       % 超链接
+\RequirePackage{multirow}       % 表格合并行
+\RequirePackage{float}          % 浮动体控制
+\RequirePackage[above]{placeins} % \FloatBarrier 阻止浮动体越过章节边界
+\RequirePackage{tikz}           % 绘图
+\RequirePackage{caption}        % 图表标题样式
+\RequirePackage{subcaption}     % 并排子图（拼图）
+\usetikzlibrary{shapes.geometric, arrows.meta, positioning, calc, fit, backgrounds}
+
+% TikZ自定义颜色
+\definecolor{boxblue}{RGB}{230,238,247}
+\definecolor{lineblue}{RGB}{35,105,200}
+
+% ==================== 图片检索路径 ====================
+\graphicspath{{../problem_c/results/figures/}{./res/}}
+
+
+% ==================== 国赛优秀论文版心与字体 ====================
+% 范文正文版心约为 A4 四边 2.5 cm，中文用 Fandol 宋体，西文用 Times New Roman。
+\geometry{a4paper,left=2.5cm,right=2.5cm,top=2.5cm,bottom=2.5cm}
+\setmainfont{Times New Roman}   % 数字与英文使用 Times New Roman
+% 中文字体由 ctex 的 fontset=fandol 提供：正文为 FandolSong-Regular，
+% 加粗时调用真实的 FandolSong-Bold 字形，与范文及 paper_writing 保持一致。
+\setlength{\parindent}{2em}
+\setlength{\parskip}{0pt}
+\setlength{\emergencystretch}{3em}
+
+% ==================== 一级标题使用中文数字 ====================
+\ctexset{
+    section = {
+        name = {,、},
+        number = \chinese{section},
+        format = \centering\songti\bfseries\fontsize{15}{21}\selectfont,
+        aftername = \hspace{0pt},
+        beforeskip = 1.7\baselineskip,
+        afterskip = 0.9\baselineskip
+    },
+    subsection = {
+        format = \raggedright\songti\bfseries\fontsize{12}{18}\selectfont,
+        beforeskip = 1.25\baselineskip,
+        afterskip = 0.65\baselineskip
+    },
+    subsubsection = {
+        format = \raggedright\songti\bfseries\fontsize{12}{18}\selectfont,
+        beforeskip = 1.05\baselineskip,
+        afterskip = 0.55\baselineskip
+    },
+    paragraph = {
+        format = \raggedright\songti\bfseries\fontsize{12}{18}\selectfont,
+        beforeskip = 0.85\baselineskip,
+        afterskip = 0.45\baselineskip
+    }
+}
+\bibliographystyle{gbt7714-numerical}   % 定义参考文献的引用格式
+\pagestyle{plain}           % 定义页眉页脚格式——没有页眉，页脚中部放置页码。
+\linespread{1.38}           % 范文正文基线距离约 20 pt
+
+% 图、表题采用范文的 12 pt 加粗样式，编号后不加冒号。
+\captionsetup{
+    font={normalsize,bf},
+    labelfont=bf,
+    textfont=bf,
+    labelsep=space,
+    justification=centering,
+    singlelinecheck=false,
+    skip=8pt
+}
+
+% 浮动页从页顶紧凑排列，避免图表被橡皮间距拉散。
+\makeatletter
+\setlength{\@fptop}{0pt}
+\setlength{\@fpsep}{14pt}
+\setlength{\@fpbot}{0pt plus 1fil}
+\makeatother
+\renewcommand{\topfraction}{0.95}
+\renewcommand{\bottomfraction}{0.95}
+\renewcommand{\textfraction}{0.06}
+\renewcommand{\floatpagefraction}{0.80}
+\setlength{\textfloatsep}{16pt plus 3pt minus 3pt}
+\setlength{\floatsep}{14pt plus 3pt minus 3pt}
+
+
+% ==================== 设置目录超链接 ====================
+\hypersetup{
+    colorlinks=true,        % 启用超链接的颜色显示
+    linkcolor=black,        % 将超链接的颜色设置为黑色
+    filecolor=black,        % 将文件链接的颜色设置为黑色
+    urlcolor=black,         % 将URL链接的颜色设置为黑色
+    citecolor=black,        % 将引用链接的颜色设置为黑色
+    pdftitle={Paper},       % 将PDF文件的标题设置为"Paper"
+    bookmarks=true,         % 生成 PDF 书签
+    pdfpagemode=UseOutlines,% 打开PDF时显示书签，避免强制全屏
+}
+
+
+% ==================== 定义"例题"环境 ====================
+\newcounter{questionCounter}
+\newenvironment{question}
+    {
+        \kaishu
+        \stepcounter{questionCounter}
+        {\bfseries 例题} \thequestionCounter
+    }
+    {}
+
+\newenvironment{question*}
+    {
+        \kaishu
+        {\bfseries 例题}
+    }
+    {}
+
+
+% ==================== 定义"代码"环境 ====================
+\lstset{
+    basicstyle          =   \ttfamily,          % 基本代码风格
+    keywordstyle        =   \bfseries\color{blue!75!black},
+    commentstyle        =   \itshape\color{green!45!black},
+    stringstyle         =   \color{orange!70!black},
+    flexiblecolumns,                % 别问为什么，加上这个
+    numbers             =   left,   % 行号的位置在左边
+    showspaces          =   false,  % 是否显示空格，显示了有点乱，所以不现实了
+    numberstyle         =   \ttfamily\color{gray},
+    showstringspaces    =   false,
+    captionpos          =   t,      % 这段代码的名字所呈现的位置，t指的是top上面
+    frame               =   lrtb,   % 显示边框
+    rulecolor           =   \color{blue!18},
+    framexleftmargin    =   0.4em,
+    framexrightmargin   =   0.4em,
+    numbersep           =   0.8em,
+    breaklines          =   true,   % 自动换行
+    columns             =   fullflexible,
+    keepspaces          =   true
+    }
+\renewcommand{\lstlistingname}{代码}
+
+
+% ==================== 定义"定理"环境 ====================
+
+\newtheorem{theorem}{定理}[section]
