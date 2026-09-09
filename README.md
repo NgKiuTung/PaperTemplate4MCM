@@ -1,6 +1,6 @@
 # PaperTemplate4MCM
 
-一个为数学建模国赛论文写作设计的中文 LaTeX 模板。模板提供原生摘要页、九章正文结构、三线表、公式、图表、TikZ 流程图、代码附录、参考文献和 AI 工具使用详情等常用论文组件。
+一个为数学建模国赛论文写作设计的中文 LaTeX 模板。模板提供原生摘要页、九章正文结构、三线表、公式、图表、TikZ 流程图、代码附录、参考文献和 AI 工具使用声明等常用论文组件。
 
 ## 项目特点
 
@@ -13,7 +13,8 @@
 - 内置 `booktabs`、`longtable` 和 `tabularx`，可直接制作三线表及跨页表格。
 - 支持 AMS 数学公式、TikZ 流程图、并排子图和代码清单。
 - 预留问题一至问题四的建模、求解、结果与检验章节。
-- 包含符号说明表、参考文献、AI 工具使用详情和代码附录示例。
+- 包含符号说明表、参考文献、AI 工具使用声明和代码附录示例。
+- 图、表、公式和文献引用均支持 PDF 内部跳转。
 
 ## 目录结构
 
@@ -26,7 +27,7 @@ PaperTemplate4MCM/
     ├── A-Cover.tex            # 摘要页
     ├── B-Analysis.tex         # 第一章至第四章、符号说明表
     ├── C-Solution.tex         # 第五章至第九章
-    ├── D-Material.tex         # 参考文献、AI 使用详情及附录
+    ├── D-Material.tex         # AI 使用声明、参考文献及附录
     ├── E-Reference.bib        # BibTeX 文献库预留文件
     └── F-Define.sty           # 页面、字体、标题、图表和代码样式
 ```
@@ -107,13 +108,17 @@ cd PaperTemplate4MCM
 \end{table}
 ```
 
-图表编号由 LaTeX 自动生成。新增图表后应至少编译两次，以更新编号和交叉引用。
+图表编号由 LaTeX 自动生成。新增图表后应至少编译两次，以更新编号和交叉引用。文中请使用下列命令引用，使“图/表/公式”和编号整体都能点击跳转：
+
+```latex
+如\figref{fig:example}所示，见\tabref{tab:example}，由\eqnref{eq:example}可得。
+```
 
 ### 6. 参考文献与附录
 
-- 当前参考文献内容在 `src/D-Material.tex` 中维护。
+- 当前参考文献内容在 `src/D-Material.tex` 中维护，使用 `\cite{radovanovic2023}`、`\citep{chen2023}` 或 `\citet{wang2023dc}` 等命令引用；生成的文献标记可点击跳转到相应条目。
 - `src/E-Reference.bib` 可用于后续接入 BibTeX 文献管理。
-- AI 工具使用详情、文件明细和核心代码附录也位于 `src/D-Material.tex`。
+- AI 工具使用声明、文件明细和核心代码附录也位于 `src/D-Material.tex`。
 
 请根据实际使用情况填写 AI 工具名称、版本、用途、交互记录及人工修改说明。
 

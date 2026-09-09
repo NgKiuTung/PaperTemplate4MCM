@@ -109,6 +109,13 @@
     pdfpagemode=UseOutlines,% 打开PDF时显示书签，避免强制全屏
 }
 
+% ==================== 可跳转交叉引用 ====================
+% \ref、\eqref、\cite、\citep 和 \citet 均由 hyperref 自动链接。
+% 以下命令将“图/表/公式”及其编号整体设为可点击的跳转链接。
+\newcommand{\figref}[1]{\hyperref[#1]{图~\ref*{#1}}}
+\newcommand{\tabref}[1]{\hyperref[#1]{表~\ref*{#1}}}
+\newcommand{\eqnref}[1]{\hyperref[#1]{公式~(\ref*{#1})}}
+
 
 % ==================== 定义"例题"环境 ====================
 \newcounter{questionCounter}
