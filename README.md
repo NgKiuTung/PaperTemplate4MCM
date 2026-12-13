@@ -22,7 +22,6 @@
 PaperTemplate4MCM/
 ├── paper.tex                  # 主文件及摘要页填写区
 ├── paper.pdf                  # 当前编译示例
-├── Fandol*.otf                # 中文字体文件（Fandol 宋体、黑体、楷体、仿宋，共 6 个）
 ├── res/                       # 论文图片资源目录
 └── src/
     ├── A-Cover.tex            # 摘要页
@@ -45,11 +44,6 @@ PaperTemplate4MCM/
 - Times New Roman 字体。
 
 首次编译时，MiKTeX 可能会提示安装缺少的宏包，请允许其自动安装。
-
-### 字体说明
-
-- **中文字体**：模板使用 ctex 的 `fontset=fandol`，所需的 6 个 Fandol 字体文件已随仓库放在根目录。XeLaTeX 会优先在项目目录中查找字体，因此即使系统或 TeX 发行版中没有安装 Fandol 字体（例如在 Overleaf 或全新环境中编译），也可以直接编译。请勿移动或重命名这些 `.otf` 文件。
-- **英文字体**：Times New Roman 是商业字体，不能随仓库分发，需要系统已安装。Windows 和 macOS 默认自带；Linux 或未安装该字体的环境请改用 `src/F-Define.sty` 中 `\setmainfont` 指定的其他字体。
 
 ## 快速开始
 
@@ -149,7 +143,7 @@ latexmk -xelatex paper.tex
 
 ### 中文或字体显示异常
 
-请确认使用的是 XeLaTeX，而不是 pdfLaTeX。模板依赖 `fontspec`/`xeCJK` 字体机制。中文字体文件已随仓库提供；Times New Roman 需由系统提供，详见“环境要求”中的字体说明。
+请确认使用的是 XeLaTeX，而不是 pdfLaTeX。模板依赖 `fontspec`/`xeCJK` 字体机制，并要求系统中存在 Times New Roman。
 
 ### 图表编号或引用显示为问号
 
